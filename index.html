@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>Squash Referee</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎾</text></svg>">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overscroll-behavior: none; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    -webkit-user-select: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* ---------- Setup screen ---------- */
+  #setup {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    padding: 28px;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  #setup h1 { font-size: 28px; text-align: center; margin-bottom: 8px; }
+  #setup label { font-size: 14px; color: #94a3b8; }
+  #setup input {
+    width: 100%;
+    font-size: 20px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    margin-top: 6px;
+  }
+  #setup button {
+    font-size: 20px;
+    font-weight: 600;
+    padding: 16px;
+    border-radius: 14px;
+    border: none;
+    background: #16a34a;
+    color: white;
+    margin-top: 10px;
+  }
+  .hint { font-size: 13px; color: #64748b; text-align: center; line-height: 1.5; }
+
+  /* ---------- Match screen ---------- */
+  #match { flex: 1; display: none; flex-direction: column; }
+
+  #games {
+    text-align: center;
+    padding: 10px;
+    font-size: 15px;
+    color: #94a3b8;
+    letter-spacing: 0.5px;
+  }
+
+  #court { flex: 1; display: flex; }
+  .side {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .side:active { filter: brightness(1.3); }
+  .side .name { font-size: 22px; font-weight: 600; }
+  .side .points { font-size: 96px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .side .gameball { font-size: 13px; font-weight: 700; color: #facc15; height: 16px; letter-spacing: 1px; }
+  #sideA { background: #1e293b; }
+  #sideB { background: #172033; }
+  #sideA .points { color: #4ade80; }
+  #sideB .points { color: #60a5fa; }
+
+  #transcript {
+    min-height: 44px;
+    padding: 10px 16px;
+    text-align: center;
+    font-size: 15px;
+    color: #94a3b8;
+    font-style: italic;
+  }
+
+  #controls {
+    display: flex;
+    gap: 10px;
+    padding: 12px 16px 20px;
+  }
+  #controls button {
+    flex: 1;
+    font-size: 17px;
+    font-weight: 600;
+    padding: 16px 0;
+    border-radius: 14px;
+    border: none;
+    color: white;
+  }
+  #micBtn { background: #475569; flex: 2 !important; }
+  #micBtn.listening {
+    background: #dc2626;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6); }
+    50% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+  }
+  #undoBtn { background: #334155; }
+  #newBtn { background: #334155; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1>🎾 Squash Referee</h1>
+  <div>
+    <label>Player 1</label>
+    <input id="nameA" value="Viivi" autocapitalize="words">
+  </div>
+  <div>
+    <label>Player 2</label>
+    <input id="nameB" value="Ilkka" autocapitalize="words">
+  </div>
+  <button id="startBtn">Start match</button>
+  <p class="hint">
+    Say <b>“Point for Viivi”</b> to score.<br>
+    Also works: “undo”, “what's the score”, “new game”.<br>
+    Scoring: point-a-rally to 11, win by 2.
+  </p>
+</div>
+
+<div id="match">
+  <div id="games">Games 0 – 0</div>
+  <div id="court">
+    <div class="side" id="sideA">
+      <div class="gameball" id="gbA"></div>
+      <div class="name" id="labelA"></div>
+      <div class="points" id="pointsA">0</div>
+    </div>
+    <div class="side" id="sideB">
+      <div class="gameball" id="gbB"></div>
+      <div class="name" id="labelB"></div>
+      <div class="points" id="pointsB">0</div>
+    </div>
+  </div>
+  <div id="transcript">Tap a side to score, or start the mic.</div>
+  <div id="controls">
+    <button id="undoBtn">Undo</button>
+    <button id="micBtn">🎤 Start mic</button>
+    <button id="newBtn">New</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- State ----------
+  const state = {
+    players: ["Viivi", "Ilkka"],
+    points: [0, 0],
+    games: [0, 0],
+    history: [],          // snapshots for undo
+    listening: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- Scoring (PAR 11, win by 2) ----------
+  function gameWinner() {
+    const [a, b] = state.points;
+    if (a >= 11 && a - b >= 2) return 0;
+    if (b >= 11 && b - a >= 2) return 1;
+    return null;
+  }
+
+  function gameBallFor() {
+    const [a, b] = state.points;
+    if (a >= 10 && a - b >= 1) return 0;
+    if (b >= 10 && b - a >= 1) return 1;
+    return null;
+  }
+
+  function snapshot() {
+    state.history.push({ points: [...state.points], games: [...state.games] });
+    if (state.history.length > 200) state.history.shift();
+  }
+
+  function scorePoint(player) {
+    snapshot();
+    state.points[player]++;
+
+    const winner = gameWinner();
+    if (winner !== null) {
+      state.games[winner]++;
+      const msg = state.players[winner] + " wins the game " +
+        state.points[winner] + " to " + state.points[1 - winner] +
+        ". Games " + state.games[0] + " " + state.games[1] + ". Love all, next game.";
+      state.points = [0, 0];
+      render();
+      speak(msg);
+      return;
+    }
+
+    render();
+    speak(scorePhrase());
+  }
+
+  function scorePhrase() {
+    const [a, b] = state.points;
+    if (a === b) return a + " all";
+    const lead = a > b ? 0 : 1;
+    let msg = state.players[lead] + " leads " + Math.max(a, b) + " " + Math.min(a, b);
+    const gb = gameBallFor();
+    if (gb !== null) msg += ". Game ball for " + state.players[gb];
+    return msg;
+  }
+
+  function undo() {
+    const prev = state.history.pop();
+    if (!prev) { speak("Nothing to undo"); return; }
+    state.points = prev.points;
+    state.games = prev.games;
+    render();
+    speak("Undone. " + scorePhrase());
+  }
+
+  function newGame() {
+    snapshot();
+    state.points = [0, 0];
+    render();
+    speak("New game. Love all.");
+  }
+
+  function newMatch() {
+    snapshot();
+    state.points = [0, 0];
+    state.games = [0, 0];
+    render();
+    speak("New match. Love all.");
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    $("pointsA").textContent = state.points[0];
+    $("pointsB").textContent = state.points[1];
+    $("games").textContent = "Games " + state.games[0] + " – " + state.games[1];
+    const gb = gameBallFor();
+    $("gbA").textContent = gb === 0 ? "GAME BALL" : "";
+    $("gbB").textContent = gb === 1 ? "GAME BALL" : "";
+  }
+
+  // ---------- Speech output ----------
+  let speaking = false;
+  function speak(text) {
+    $("transcript").textContent = "🔊 " + text;
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    u.rate = 1.0;
+    speaking = true;
+    // Pause recognition while speaking so the app doesn't hear itself.
+    pauseRecognition();
+    u.onend = u.onerror = function () {
+      speaking = false;
+      resumeRecognition();
+    };
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- Fuzzy name matching ----------
+  function levenshtein(a, b) {
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    let prev = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) {
+        cur[j] = Math.min(
+          prev[j] + 1,
+          cur[j - 1] + 1,
+          prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+      prev = cur;
+    }
+    return prev[n];
+  }
+
+  function matchPlayer(text) {
+    const words = text.toLowerCase().replace(/[^a-zà-öø-ÿ\s]/gi, "").split(/\s+/);
+    let best = null, bestScore = Infinity;
+    state.players.forEach((name, idx) => {
+      const target = name.toLowerCase();
+      for (const w of words) {
+        if (!w) continue;
+        const d = levenshtein(w, target);
+        const norm = d / Math.max(w.length, target.length);
+        // Exact-ish match, or close enough for speech-recognition mangling.
+        if ((w === target || norm <= 0.4) && norm < bestScore) {
+          bestScore = norm;
+          best = idx;
+        }
+      }
+    });
+    return best;
+  }
+
+  // ---------- Command parsing ----------
+  let lastCommandTime = 0;
+  function handleTranscript(text) {
+    $("transcript").textContent = "🎤 “" + text + "”";
+    const t = text.toLowerCase();
+
+    // Debounce: iOS sometimes delivers the same final result twice.
+    const now = Date.now();
+    if (now - lastCommandTime < 1200) return;
+
+    if (/\bundo\b|\bcorrection\b|\btake.*back\b/.test(t)) {
+      lastCommandTime = now;
+      undo();
+      return;
+    }
+    if (/\bnew match\b|\breset match\b/.test(t)) {
+      lastCommandTime = now;
+      newMatch();
+      return;
+    }
+    if (/\bnew game\b|\breset\b/.test(t)) {
+      lastCommandTime = now;
+      newGame();
+      return;
+    }
+    if (/\bscore\b|\bstanding\b/.test(t) && !/\bpoint\b/.test(t)) {
+      lastCommandTime = now;
+      speak(scorePhrase() + ". Games " + state.games[0] + " " + state.games[1]);
+      return;
+    }
+
+    // "Point for Viivi", "point Viivi", or just the name.
+    const player = matchPlayer(t);
+    if (player !== null) {
+      lastCommandTime = now;
+      scorePoint(player);
+    }
+  }
+
+  // ---------- Speech recognition ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+
+  function createRecognition() {
+    const r = new SR();
+    r.lang = "en-US";
+    r.continuous = true;
+    r.interimResults = false;
+    r.onresult = function (e) {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) {
+          const text = e.results[i][0].transcript.trim();
+          if (text) handleTranscript(text);
+        }
+      }
+    };
+    r.onend = function () {
+      // iOS stops recognition frequently; restart while we're meant to listen.
+      if (state.listening && !speaking) {
+        try { r.start(); } catch (err) { /* already started */ }
+      }
+    };
+    r.onerror = function (e) {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        state.listening = false;
+        updateMicButton();
+        $("transcript").textContent = "Microphone access denied. Allow it in Settings → Safari.";
+      }
+    };
+    return r;
+  }
+
+  function startListening() {
+    if (!SR) {
+      $("transcript").textContent = "Speech recognition not supported in this browser. Use the tap buttons.";
+      return;
+    }
+    if (!recognition) recognition = createRecognition();
+    state.listening = true;
+    try { recognition.start(); } catch (err) { /* already started */ }
+    updateMicButton();
+    $("transcript").textContent = "Listening… say “Point for " + state.players[0] + "”";
+  }
+
+  function stopListening() {
+    state.listening = false;
+    if (recognition) { try { recognition.stop(); } catch (err) {} }
+    updateMicButton();
+    $("transcript").textContent = "Mic off.";
+  }
+
+  function pauseRecognition() {
+    if (recognition && state.listening) { try { recognition.abort(); } catch (err) {} }
+  }
+
+  function resumeRecognition() {
+    if (recognition && state.listening) {
+      try { recognition.start(); } catch (err) {}
+    }
+  }
+
+  function updateMicButton() {
+    const btn = $("micBtn");
+    btn.classList.toggle("listening", state.listening);
+    btn.textContent = state.listening ? "🎤 Listening…" : "🎤 Start mic";
+  }
+
+  // ---------- Keep screen awake ----------
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+      }
+    } catch (err) { /* not critical */ }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && $("match").style.display === "flex") {
+      requestWakeLock();
+      if (state.listening) resumeRecognition();
+    }
+  });
+
+  // ---------- Wiring ----------
+  $("startBtn").addEventListener("click", function () {
+    state.players = [
+      $("nameA").value.trim() || "Player 1",
+      $("nameB").value.trim() || "Player 2",
+    ];
+    $("labelA").textContent = state.players[0];
+    $("labelB").textContent = state.players[1];
+    $("setup").style.display = "none";
+    $("match").style.display = "flex";
+    render();
+    requestWakeLock();
+    // Prime speech synthesis inside this user gesture (iOS requirement),
+    // then start listening.
+    speak(state.players[0] + " versus " + state.players[1] + ". Love all. Play.");
+    startListening();
+  });
+
+  $("sideA").addEventListener("click", function () { scorePoint(0); });
+  $("sideB").addEventListener("click", function () { scorePoint(1); });
+  $("undoBtn").addEventListener("click", undo);
+  $("micBtn").addEventListener("click", function () {
+    state.listening ? stopListening() : startListening();
+  });
+  $("newBtn").addEventListener("click", function () {
+    if (confirm("Start a new match? (OK = new match, scores reset)")) newMatch();
+  });
+})();
+</script>
+</body>
+</html>
